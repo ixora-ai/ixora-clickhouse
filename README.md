@@ -72,27 +72,100 @@ It answers questions such as these:
 - Which page is slowest on mobile at the 90th percentile?
 - How did daily revenue change over the last 30 days?
 
-## Set it up
+## What you need
 
-You need a running Ixora 1.1 instance whose compose network is `ixora_default` (the name the release compose file gives it), the `ixora` CLI signed in to it as a user who may add connections and apply agents, and Docker or Podman with compose.
+- An Ixora 1.1 instance that you can reach, with a model provider configured. If you do not have one, [set up Ixora](#set-up-ixora) first.
+- The `ixora` CLI 1.1 or later, signed in to that instance as a user who may add connections and apply agents. The CLI needs Node.js 22 or later.
+- Docker or Podman with compose, on the machine that runs the instance. The ClickHouse container joins the instance's compose network.
+- A clone of this repository. Run every command below from its root.
 
-Copy `example.env` to `.env` and set the two passwords, using only letters, digits and `- . _ ~`. Then run setup:
+The host needs no ClickHouse tools, because setup runs `clickhouse-client` inside the container.
+
+### Install the Ixora CLI
+
+The CLI is the npm package `@ibm/ixora`. Install it, then check its version:
 
 ```bash
-cp example.env .env
+npm install -g @ibm/ixora
 ```
 
 ```bash
-IXORA="ixora -i local" scripts/setup.sh
+ixora --cli-version
 ```
 
-Setup starts the container, creates and fills the table, creates the login, stores the connection `ch_ro`, and applies the agent. It takes about ten seconds, and it can run again: the table is generated again with the same rows and an unchanged agent applies as `unchanged`. Setup applies with `--yes`, which lends your personal connection `ch_ro` to everyone who may run the agent on that instance.
+The second command prints the version, for example `1.1.0`. The agent prompt in the next section also installs the CLI, so skip this step if you use it.
 
-Ask the agent a question:
+## Set up Ixora
+
+The experiment needs a running Ixora instance. The quickest way to get one on your machine is to paste this prompt into a coding agent, such as Claude Code, IBM Bob or Cursor:
+
+```text
+Set up Ixora on this machine. Download
+https://github.com/ixora-ai/ixora/releases/latest/download/setup.md
+with curl, read the whole file, and follow it exactly.
+```
+
+The agent checks Docker or Podman and Node.js, installs the `ixora` CLI, downloads the latest release into `~/ixora` and starts the instance. It then gives you the commands that create the admin user and sign the CLI in, so you type the admin password yourself. The [installation guide](https://ixora-docs.mintlify.app/home/installation) covers the other ways to install, including an install script and a manual install.
+
+Check that the CLI is signed in. `ixora instances list` shows the instance `local`, and `ixora whoami` shows your user and its role:
 
 ```bash
-ixora -i local agents run clickhouse-analyst 'What share of visits in November ended in a purchase?'
+ixora instances list
 ```
+
+```bash
+ixora whoami
+```
+
+After that, store a key for a model provider, because the agent needs a model to run. The [quickstart](https://ixora-docs.mintlify.app/home/quickstart) shows how to choose a model.
+
+```bash
+ixora models providers add anthropic
+```
+
+## Set up the experiment
+
+1. Copy `example.env` to `.env` and choose two passwords: one for the ClickHouse admin login, which only setup uses, and one for the agent's login `analyst_ro`. Use only letters, digits and `- . _ ~`, because setup puts them inside SQL string literals. `.env` is ignored by git.
+
+   ```bash
+   cp example.env .env
+   ```
+
+   To fill both with random values instead of typing them:
+
+   ```bash
+   printf 'CH_ADMIN_PASSWORD=%s\nCH_ANALYST_PASSWORD=%s\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" > .env
+   ```
+
+2. If your Ixora instance does not run from the release compose file, find its network with `docker network ls` and set `IXORA_NETWORK` in `.env`. The release compose file names it `ixora_default`. To use Podman's own compose, set `COMPOSE="podman compose"`.
+
+3. Run the setup script. `IXORA` names the CLI command and the instance to use; leave it out to use your default instance.
+
+   ```bash
+   IXORA="ixora -i local" scripts/setup.sh
+   ```
+
+The script prints each step as it runs it. It starts the container `ixora-clickhouse`, creates and fills the table, creates the settings profile and the login `analyst_ro`, stores the connection `ch_ro` and applies the agent. These are the CLI commands it runs:
+
+```bash
+ixora connections add ch_ro --type clickhouse --host ixora-clickhouse --port 8123 --database analytics --user analyst_ro --set protocol=http --password-stdin
+ixora agents apply agents/clickhouse-analyst --yes
+```
+
+`ch_ro` is a personal connection of the person who runs the script, and `--yes` lends it to the agent, so that everyone who may run the agent runs it on this connection. When the connection already exists, the script sends its password again with `ixora connections update ch_ro --password-stdin` instead of adding it.
+
+Setup takes about ten seconds, and you can run it again at any time: the table is generated again with the same rows, the login gets its password from `.env` again, and an unchanged agent applies as `unchanged`.
+
+## Ask questions
+
+```bash
+ixora -i local agents run clickhouse-analyst 'What share of visits in November ended in a purchase, and where is the biggest drop-off?'
+ixora -i local agents run clickhouse-analyst 'Which referrer brought the most revenue per visit in November?'
+ixora -i local agents run clickhouse-analyst 'Which page is slowest on mobile at the 90th percentile in November?'
+ixora -i local agents run clickhouse-analyst 'How did daily revenue change over the last 30 days?'
+```
+
+The data ends on 30 November 2026, and the agent's instructions tell it to treat that day as today, so "the last 30 days" means 1 to 30 November.
 
 To query ClickHouse yourself, open `clickhouse-client` in the container as the agent's login:
 
