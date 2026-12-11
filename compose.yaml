@@ -22,11 +22,13 @@ services:
     container_name: ixora-clickhouse
     environment:
       # The admin login, which only setup uses. Access management lets it
-      # create the agent's login with SQL (CREATE USER, GRANT).
+      # create the agent's login with SQL (CREATE USER, GRANT). There is no
+      # CLICKHOUSE_DB: with it the image first runs a temporary server that
+      # setup's readiness check could reach; sql/schema.sql creates the
+      # database instead.
       CLICKHOUSE_USER: admin
       CLICKHOUSE_PASSWORD: ${CH_ADMIN_PASSWORD:?set CH_ADMIN_PASSWORD in .env}
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
-      CLICKHOUSE_DB: analytics
       # Read by scripts/setup.sh when it creates the analyst_ro login in the
       # container.
       CH_ANALYST_PASSWORD: ${CH_ANALYST_PASSWORD:?set CH_ANALYST_PASSWORD in .env}

@@ -1,6 +1,6 @@
 # ixora-clickhouse
 
-This repository is an experiment that runs a data analyst agent on Ixora against ClickHouse. A local ClickHouse server in a container holds about 4.7 million web events of a fictional shop, and the agent `clickhouse-analyst` answers questions about that shop's traffic, conversion, revenue and page speed. The agent can only read: its ClickHouse login may run `SELECT` in one database and nothing else.
+This repository is an experiment that runs a data analyst agent on Ixora against ClickHouse. A local ClickHouse server in a container holds about 4.7 million web events of a fictional shop, and the agent `clickhouse-analyst` answers questions about that shop's traffic, conversion, revenue and page speed. The agent can only read the database: its ClickHouse login may run `SELECT` in one database and nothing else.
 
 It needs no change to Ixora. Ixora 1.1 passes a `clickhouse` source to MCP Toolbox for Databases, which has a ClickHouse driver, a SQL tool type and three prebuilt tools.
 
@@ -116,4 +116,4 @@ These come from Ixora 1.1.0 with Toolbox 1.19.0, and each was observed on this s
 - The Toolbox ClickHouse source has no field for ClickHouse settings, so query limits cannot be set in the manifest. They have to be in a settings profile on the login.
 - The source defaults to HTTPS. Without `--set protocol=http`, `connections add` fails with `http: server gave HTTP response to HTTPS client`.
 - `ixora explore schemas` and `explore columns` have no tool on a ClickHouse connection, and `ixora explore -c ch_ro tables analytics` fails with `parameter "database" is required`. Explore sends `list_tables` no schema argument and filters the rows it gets back (`connections/explore_toolbox.py` in Ixora), but Toolbox's ClickHouse `list_tables` requires `database`. Calling `list_tables` on the agent with `-p database=analytics` works.
-- Some ClickHouse types change on the way through Toolbox's JSON. A `Date` comes back as a timestamp (`2026-11-28T00:00:00Z`), a `Decimal` as a string, an `Array(UInt8)` as base64 (`[1,2,3]` reads `AQID`), and a `UInt64` above 2^53 loses precision. Other arrays, `Nullable` and `LowCardinality` come back as expected.
+- Some ClickHouse types change on the way through Toolbox's JSON. A `Date` comes back as a timestamp (`2026-11-28T00:00:00Z`), a `Decimal` as a string, an `Array(UInt8)` as base64 (`[1,2,3]` reads `AQID`), Other arrays, `Nullable` and `LowCardinality` come back as expected, and so does a `UInt64` above 2^53: the model reads the exact digits. Only the `ixora` CLI rounds such a number when it prints `explore` or `agents call` output, because it parses the JSON as JavaScript numbers.
