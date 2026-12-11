@@ -19,11 +19,12 @@ flowchart LR
 ClickHouse is an open-source analytical database. It stores each column of a table as a separate compressed file, so a query that sums one column over millions of rows reads only that column. That makes it fast for counts, trends, breakdowns and percentiles, and a poor fit for changing single rows, which is what Postgres does well.
 
 ```mermaid
+%%{init: {"flowchart": {"rankSpacing": 20, "nodeSpacing": 30}}}%%
 flowchart TB
   q["SELECT sum(revenue) FROM analytics.events"]
   subgraph row["Row store (Postgres)"]
-    direction LR
-    r1["row 1"] ~~~ r2["row 2"] ~~~ r3["row 3"]
+    direction TB
+    r1["&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;row 1&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"] ~~~ r2["&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;row 2&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"] ~~~ r3["&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;row 3&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
   end
   subgraph col["Column store (ClickHouse)"]
     direction LR
