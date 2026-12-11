@@ -206,17 +206,7 @@ ixora models providers add anthropic
    IXORA="ixora -i local" scripts/setup.sh
    ```
 
-The script runs these steps and prints each one:
-
-```mermaid
-flowchart LR
-  a["start<br/>ixora-clickhouse"] --> b["create and fill<br/>analytics.events"]
-  b --> c["create profile<br/>and analyst_ro"]
-  c --> d["store connection<br/>ch_ro"]
-  d --> e["apply<br/>clickhouse-analyst"]
-```
-
-These are its two `ixora` commands:
+The script prints each step as it runs it: it starts the container, creates and fills the table, creates the settings profile and the login `analyst_ro`, stores the connection `ch_ro` and applies the agent. These are its two `ixora` commands:
 
 ```bash
 ixora connections add ch_ro --type clickhouse --host ixora-clickhouse --port 8123 --database analytics --user analyst_ro --set protocol=http --password-stdin
