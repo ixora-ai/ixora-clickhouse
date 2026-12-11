@@ -2,9 +2,40 @@
 
 This repository is an experiment that runs a data analyst agent on Ixora against ClickHouse. A local ClickHouse server in a container holds about 4.7 million web events of a fictional shop, and the agent `clickhouse-analyst` answers questions about that shop's traffic, conversion, revenue and page speed. The agent can only read the database: its ClickHouse login may run `SELECT` in one database and nothing else.
 
+```mermaid
+flowchart LR
+  you["You<br/>ixora CLI"] -->|"agents run"| agent
+  subgraph net["Docker network ixora_default"]
+    subgraph api["Ixora API container"]
+      agent["clickhouse-analyst<br/>model + tools"] --> tb["MCP Toolbox<br/>source: events"]
+      vault[("vault<br/>ch_ro password")] -.-> tb
+    end
+    tb -->|"HTTP :8123<br/>as analyst_ro"| ch[("ixora-clickhouse<br/>analytics.events")]
+  end
+```
+
 ## ClickHouse in brief
 
-ClickHouse is an open-source analytical database. It stores each column of a table as a separate compressed file, so a query that sums one column over millions of rows reads only that column. That makes it fast for counts, trends, breakdowns and percentiles, and a poor fit for changing single rows, which is what Postgres does well. These terms appear in the files:
+ClickHouse is an open-source analytical database. It stores each column of a table as a separate compressed file, so a query that sums one column over millions of rows reads only that column. That makes it fast for counts, trends, breakdowns and percentiles, and a poor fit for changing single rows, which is what Postgres does well.
+
+```mermaid
+flowchart TB
+  q["SELECT sum(revenue) FROM analytics.events"]
+  subgraph row["Row store (Postgres)"]
+    direction TB
+    r1["row 1: time · type · user · page · … · revenue"]
+    r2["row 2: time · type · user · page · … · revenue"]
+  end
+  subgraph col["Column store (ClickHouse)"]
+    direction LR
+    c1["event_time"] ~~~ c2["event_type"] ~~~ c3["user_id"] ~~~ c4["revenue"]
+  end
+  q -->|"reads whole rows"| row
+  q -->|"reads one column"| col
+  style c4 fill:#ffe600,stroke:#111,color:#111
+```
+
+These terms appear in the files:
 
 | Term | Meaning |
 |---|---|
@@ -31,7 +62,14 @@ ClickHouse SQL is mostly standard SQL with many functions of its own, such as `u
 
 ## The data
 
-`sql/load_events.sql` generates 1,200,000 visits by 150,000 users between 1 September and 30 November 2026. Each visit has one to six page views, and some visits go on to add to cart, check out and buy. Visits grow over the three months, conversion differs by referrer and device, and pages load slower on mobile. Every random choice comes from a fixed hash of the visit number, so every setup loads the same 4,691,922 rows, and an agent's answer can be checked against a direct query.
+`sql/load_events.sql` generates 1,200,000 visits by 150,000 users from 1 September to 30 November 2026. Each visit views one to six pages, and some go on to buy. Every random choice is a fixed hash of the visit number, so every setup loads the same 4,691,922 rows and an answer can be checked against a direct query. This is November's funnel:
+
+```mermaid
+flowchart LR
+  v["Viewed a page<br/>660,166 visits"] --> c["Added to cart<br/>141,289 · 21.4%"]
+  c --> k["Started checkout<br/>77,871 · 11.8%"]
+  k --> p["Purchased<br/>52,102 · 7.9%"]
+```
 
 The table has one row per event:
 
@@ -46,9 +84,18 @@ The table has one row per event:
 
 ## How the agent reaches ClickHouse
 
-When the agent runs, the Ixora API starts an MCP Toolbox process for the agent's source `events`. That process reads the password of the stored connection `ch_ro` from the instance's vault and opens an HTTP connection to `ixora-clickhouse:8123` as the login `analyst_ro`. Toolbox's ClickHouse source speaks only HTTP and assumes HTTPS unless told otherwise, which is why the connection sets `protocol=http` and uses ClickHouse's HTTP port, 8123, rather than its native port, 9000.
+The Ixora API runs the agent's tools in an MCP Toolbox process, which signs on to `ixora-clickhouse:8123` as `analyst_ro` with the password of the stored connection `ch_ro`. The connection sets `protocol=http`, because Toolbox's ClickHouse source speaks only HTTP and otherwise assumes HTTPS.
 
-The login `analyst_ro` is the agent's only limit. Ixora makes Postgres, MySQL and SQLite sources read-only with a session setting, but it sets nothing on a ClickHouse source, and `ixora agents diff` reports the source as `enforced_by: grants`. So `sql/logins.sql` grants `SELECT` on `analytics.*` and nothing else, and attaches the settings profile `agent_limits`, which stops a query after 30 seconds or 1 GB of memory and refuses a result of more than 10,000 rows. The profile marks each limit `CONST`, so a query cannot raise it.
+Ixora sets no read-only setting on a ClickHouse source (`ixora agents diff` reports `enforced_by: grants`), so the login is the agent's only limit. `sql/logins.sql` gives it these, and marks each limit `CONST` so a query cannot raise it:
+
+```mermaid
+flowchart LR
+  sql["SQL from any tool"] --> g{"grants of<br/>analyst_ro"}
+  g -->|"SELECT on analytics"| l{"profile<br/>agent_limits"}
+  g -->|"INSERT, ALTER, CREATE,<br/>url(), file()"| d["denied<br/>code 497"]
+  l -->|"within 30 s, 1 GB,<br/>10,000 rows"| ok["rows"]
+  l -->|"over a limit"| x["stopped"]
+```
 
 ## The agent
 
@@ -62,6 +109,22 @@ The login `analyst_ro` is the agent's only limit. Ixora makes Postgres, MySQL an
 | `describe_table` | The columns of a table with their types and comments, from `system.columns` |
 | `whoami` | The login and the server version |
 | `execute_sql`, `list_tables`, `list_databases` | Toolbox's prebuilt ClickHouse tools, for questions the fixed tools do not cover |
+
+One run, with a real answer from this data:
+
+```mermaid
+sequenceDiagram
+  actor You
+  participant A as clickhouse-analyst
+  participant T as MCP Toolbox
+  participant C as ClickHouse
+  You->>A: Which page is slowest on mobile?
+  A->>T: page_speed(2026-11-01, 2026-11-30)
+  T->>C: SELECT … quantileExact(0.9) … as analyst_ro
+  C-->>T: 21 rows
+  T-->>A: rows as JSON
+  A-->>You: /product, 4,705 ms at p90 on mobile
+```
 
 It answers questions such as these:
 
@@ -143,7 +206,7 @@ ixora models providers add anthropic
    IXORA="ixora -i local" scripts/setup.sh
    ```
 
-The script prints each step as it runs it. It starts the container `ixora-clickhouse`, creates and fills the table, creates the settings profile and the login `analyst_ro`, stores the connection `ch_ro` and applies the agent. These are the CLI commands it runs:
+The script prints each step as it runs it: it starts the container, creates and fills the table, creates the settings profile and the login `analyst_ro`, stores the connection `ch_ro` and applies the agent. These are its two `ixora` commands:
 
 ```bash
 ixora connections add ch_ro --type clickhouse --host ixora-clickhouse --port 8123 --database analytics --user analyst_ro --set protocol=http --password-stdin
