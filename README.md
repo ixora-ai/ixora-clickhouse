@@ -2,8 +2,6 @@
 
 This repository is an experiment that runs a data analyst agent on Ixora against ClickHouse. A local ClickHouse server in a container holds about 4.7 million web events of a fictional shop, and the agent `clickhouse-analyst` answers questions about that shop's traffic, conversion, revenue and page speed. The agent can only read the database: its ClickHouse login may run `SELECT` in one database and nothing else.
 
-It needs no change to Ixora. Ixora 1.1 passes a `clickhouse` source to MCP Toolbox for Databases, which has a ClickHouse driver, a SQL tool type and three prebuilt tools.
-
 ## ClickHouse in brief
 
 ClickHouse is an open-source analytical database. It stores each column of a table as a separate compressed file, so a query that sums one column over millions of rows reads only that column. That makes it fast for counts, trends, breakdowns and percentiles, and a poor fit for changing single rows, which is what Postgres does well. These terms appear in the files:
