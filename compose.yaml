@@ -1,0 +1,52 @@
+# One ClickHouse server for the experiment, on the network of your Ixora
+# instance:
+#
+#   ixora-clickhouse  ClickHouse server (open source), database analytics:
+#                     the generated web events the agent analyses.
+#
+# The instance reaches it as ixora-clickhouse:8123, ClickHouse's HTTP port,
+# because the MCP Toolbox ClickHouse source speaks HTTP only. No port is
+# published on the host; scripts/setup.sh talks to the server with
+# clickhouse-client inside the container. The release compose file of Ixora
+# names its network ixora_default; set IXORA_NETWORK when yours has another
+# name (docker network ls).
+#
+# The passwords come from .env next to this file (see example.env); compose
+# refuses to start without them. scripts/setup.sh loads the data and creates
+# the agent's login after the container is up.
+name: ixora-clickhouse
+
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    container_name: ixora-clickhouse
+    environment:
+      # The admin login, which only setup uses. Access management lets it
+      # create the agent's login with SQL (CREATE USER, GRANT).
+      CLICKHOUSE_USER: admin
+      CLICKHOUSE_PASSWORD: ${CH_ADMIN_PASSWORD:?set CH_ADMIN_PASSWORD in .env}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+      CLICKHOUSE_DB: analytics
+      # Read by scripts/setup.sh when it creates the analyst_ro login in the
+      # container.
+      CH_ANALYST_PASSWORD: ${CH_ANALYST_PASSWORD:?set CH_ANALYST_PASSWORD in .env}
+    volumes:
+      - ixora-clickhouse:/var/lib/clickhouse
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://127.0.0.1:8123/ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    networks: [ixora]
+
+networks:
+  ixora:
+    name: ${IXORA_NETWORK:-ixora_default}
+    external: true
+
+volumes:
+  ixora-clickhouse:

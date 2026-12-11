@@ -1,0 +1,104 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ixora-ai/ixora/main/docs/schemas/agent-manifest.v3.schema.json
+apiVersion: ixora/v3
+kind: Agent
+id: clickhouse-analyst
+name: ClickHouse Analyst
+description: Answers questions about the web traffic, conversion, revenue and page speed of a shop from about 4.7 million events in ClickHouse (database analytics, table events, 1 Sep to 30 Nov 2026).
+instructions: { file: instructions.md }
+
+sources:
+  # The stored connection ch_ro: login analyst_ro over HTTP on port 8123.
+  # Ixora sets no read-only setting on a ClickHouse source, so the login is
+  # the boundary: it may only SELECT in analytics, and its settings profile
+  # agent_limits stops a query after 30 seconds, 1 GB or 10,000 result rows.
+  events:
+    type: clickhouse
+    connection: ch_ro
+
+# The ClickHouse prebuilt tools of MCP Toolbox: list_databases, list_tables
+# and execute_sql (free-form SQL, read-only through the login above).
+prebuilt:
+  - events
+
+tools:
+  whoami:
+    type: clickhouse-sql
+    source: events
+    description: The ClickHouse login the agent runs as and the server version. Use it when asked which user or server the agent is connected to.
+    statement: SELECT currentUser() AS login, version() AS server_version
+
+  describe_table:
+    type: clickhouse-sql
+    source: events
+    description: The columns of one table in the database analytics, with each column's type and its comment, which says what the column holds. Use it before writing SQL against a table.
+    statement: |
+      SELECT name, type, comment
+        FROM system.columns
+       WHERE database = 'analytics' AND table = ?
+       ORDER BY position
+    parameters:
+      - { name: table, type: string, description: "Table name in the database analytics, such as events" }
+
+  daily_traffic:
+    type: clickhouse-sql
+    source: events
+    description: One row per day for the last N days of the data (the data ends on 30 Nov 2026), with events, distinct users, visits (sessions), purchases and revenue in USD. Use it for trends in traffic or revenue over time.
+    statement: |
+      SELECT toDate(event_time) AS day,
+             count() AS events,
+             uniqExact(user_id) AS users,
+             uniqExact(session_id) AS visits,
+             countIf(event_type = 'purchase') AS purchases,
+             sumIf(revenue, event_type = 'purchase') AS revenue_usd
+        FROM analytics.events
+       WHERE toDate(event_time) > (SELECT max(toDate(event_time)) FROM analytics.events) - ?
+       GROUP BY day
+       ORDER BY day
+    parameters:
+      - { name: days, type: integer, description: "Number of days to return, ending on the last day of the data, such as 30" }
+
+  conversion_funnel:
+    type: clickhouse-sql
+    source: events
+    description: The purchase funnel of visits between two dates, inclusive. For each step (viewed a page, added to cart, started checkout, purchased) it returns the visits that reached the step in order within one hour, and that number as a percent of all visits. Use it for conversion and drop-off questions.
+    statement: |
+      WITH funnel AS
+      (
+          SELECT session_id,
+                 windowFunnel(3600)(event_time,
+                     event_type = 'page_view', event_type = 'add_to_cart',
+                     event_type = 'checkout', event_type = 'purchase') AS level
+            FROM analytics.events
+           WHERE event_time >= toDateTime(?) AND event_time < toDateTime(?) + INTERVAL 1 DAY
+           GROUP BY session_id
+      )
+      SELECT step,
+             ['viewed a page', 'added to cart', 'started checkout', 'purchased'][step] AS step_name,
+             countIf(level >= step) AS visits,
+             round(100 * countIf(level >= step) / countIf(level >= 1), 1) AS pct_of_visits
+        FROM funnel
+       ARRAY JOIN [1, 2, 3, 4] AS step
+       GROUP BY step
+       ORDER BY step
+    parameters:
+      - { name: start_date, type: string, description: "First day, YYYY-MM-DD, such as 2026-11-01" }
+      - { name: end_date, type: string, description: "Last day, YYYY-MM-DD, included, such as 2026-11-30" }
+
+  page_speed:
+    type: clickhouse-sql
+    source: events
+    description: Page load times between two dates, inclusive, per page and device (desktop, mobile, tablet). Returns the median (p50), 90th (p90) and 99th (p99) percentile load time in milliseconds and the number of page views, most viewed first.
+    statement: |
+      SELECT page, device,
+             round(quantileExact(0.5)(duration_ms)) AS p50_ms,
+             round(quantileExact(0.9)(duration_ms)) AS p90_ms,
+             round(quantileExact(0.99)(duration_ms)) AS p99_ms,
+             count() AS page_views
+        FROM analytics.events
+       WHERE event_type = 'page_view'
+         AND event_time >= toDateTime(?) AND event_time < toDateTime(?) + INTERVAL 1 DAY
+       GROUP BY page, device
+       ORDER BY page_views DESC
+    parameters:
+      - { name: start_date, type: string, description: "First day, YYYY-MM-DD, such as 2026-11-01" }
+      - { name: end_date, type: string, description: "Last day, YYYY-MM-DD, included, such as 2026-11-30" }
