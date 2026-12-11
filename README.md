@@ -22,9 +22,8 @@ ClickHouse is an open-source analytical database. It stores each column of a tab
 flowchart TB
   q["SELECT sum(revenue) FROM analytics.events"]
   subgraph row["Row store (Postgres)"]
-    direction TB
-    r1["row 1: time · type · user · page · … · revenue"]
-    r2["row 2: time · type · user · page · … · revenue"]
+    direction LR
+    r1["row 1"] ~~~ r2["row 2"] ~~~ r3["row 3"]
   end
   subgraph col["Column store (ClickHouse)"]
     direction LR
@@ -32,6 +31,9 @@ flowchart TB
   end
   q -->|"reads whole rows"| row
   q -->|"reads one column"| col
+  style r1 fill:#ffe600,stroke:#111,color:#111
+  style r2 fill:#ffe600,stroke:#111,color:#111
+  style r3 fill:#ffe600,stroke:#111,color:#111
   style c4 fill:#ffe600,stroke:#111,color:#111
 ```
 
