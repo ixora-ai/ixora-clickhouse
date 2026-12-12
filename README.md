@@ -14,48 +14,58 @@ flowchart LR
 
 You talk to the agent through the `ixora` CLI. The agent runs inside your Ixora instance and queries the ClickHouse server `ixora-clickhouse` through the stored connection `ch_ro`.
 
+## Set up Ixora
+
+Skip this section if you already have an Ixora instance and the `ixora` CLI signed in to it.
+
+Paste this prompt into a coding agent. It installs the CLI and starts an instance on your machine with Docker or Podman.
+
+```text
+Set up Ixora on this machine. Download
+https://github.com/ixora-ai/ixora/releases/latest/download/setup.md
+with curl, read the whole file, and follow it exactly.
+```
+
+Then configure a model provider, such as Anthropic:
+
+```bash
+ixora models providers add anthropic
+```
+
+The [models guide](https://ixora-docs.mintlify.app/guides/setup/models) lists the other providers.
+
+To install Ixora by hand, follow the [installation guide](https://ixora-docs.mintlify.app/home/installation). To run it somewhere other than your own machine, see [Deploy Ixora](https://ixora-docs.mintlify.app/guides/deploy/overview).
+
+This demo starts its databases next to the instance, so it needs an instance that runs on your own machine.
+
 ## Quick start
 
 You need these before you start:
 
 - Docker or Podman with compose.
-- An Ixora 1.1 instance on the same machine, with the `ixora` CLI signed in to it and a model provider configured. Step 1 sets one up if you do not have one.
+- An Ixora 1.1 instance on the same machine, set up as described above.
 
-The steps below assume Docker, an instance started from the release compose file, and the CLI's default instance. If you use Podman, another network name or another CLI instance, set the variables in [docs/setup.md](docs/setup.md#settings-in-env) before step 4.
+The steps below assume Docker, an instance started from the release compose file, and the CLI's default instance. If you use Podman, another network name or another CLI instance, set the variables in [docs/setup.md](docs/setup.md#settings-in-env) before step 3.
 
-1. If you do not have Ixora yet, paste this prompt into a coding agent such as Claude Code, IBM Bob or Cursor. It installs the CLI, starts an instance in `~/ixora`, and tells you how to create the admin user and sign in.
-
-   ```text
-   Set up Ixora on this machine. Download
-   https://github.com/ixora-ai/ixora/releases/latest/download/setup.md
-   with curl, read the whole file, and follow it exactly.
-   ```
-
-   Then store a key for a model provider, because the agent needs a model to run:
-
-   ```bash
-   ixora models providers add anthropic
-   ```
-
-2. Clone this repository and change into it:
+1. Clone this repository and change into it:
 
    ```bash
    git clone https://github.com/ixora-ai/ixora-clickhouse.git && cd ixora-clickhouse
    ```
 
-3. Create `.env` with two random passwords, one for the ClickHouse admin login and one for the agent's login:
+2. Create `.env` with two random passwords, one for the ClickHouse admin login and one for the agent's login:
 
    ```bash
    printf 'CH_ADMIN_PASSWORD=%s\nCH_ANALYST_PASSWORD=%s\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" > .env
    ```
 
-4. Run the setup script, which starts ClickHouse, loads the data, stores the connection and applies the agent on your default Ixora instance:
+3. Run the setup script, which starts ClickHouse, loads the data, stores the connection and applies the agent on your default Ixora instance:
 
    ```bash
    scripts/setup.sh
    ```
 
-5. Ask the agent a question:
+4. Ask the agent a question:
 
    ```bash
    ixora agents run clickhouse-analyst 'What share of visits in November ended in a purchase, and where is the biggest drop-off?'
@@ -100,4 +110,3 @@ scripts/teardown.sh
 - [docs/setup.md](docs/setup.md) explains how to get an Ixora instance, the settings in `.env`, what the setup script does, and how to remove the experiment.
 - [docs/how-it-works.md](docs/how-it-works.md) introduces ClickHouse and describes the generated data, the agent's read-only login and query limits, its tools, and the gaps found in Ixora and MCP Toolbox for ClickHouse.
 - [agents/clickhouse-analyst/](agents/clickhouse-analyst/) holds the agent's manifest and instructions.
-- The [Ixora quickstart](https://ixora-docs.mintlify.app/home/quickstart) shows how to choose a model.
