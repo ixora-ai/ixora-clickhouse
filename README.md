@@ -18,30 +18,44 @@ You talk to the agent through the `ixora` CLI. The agent runs inside your Ixora 
 
 You need these before you start:
 
-- An Ixora 1.1 instance running on this machine with Docker or Podman, with a model provider configured. The [installation guide](https://ixora-docs.mintlify.app/home/installation) shows how to start one, and [docs/setup.md](docs/setup.md) has a prompt that lets a coding agent do it for you.
-- The `ixora` CLI 1.1 or later, signed in to that instance as a user who may add connections and apply agents.
+- Docker or Podman with compose.
+- An Ixora 1.1 instance on the same machine, with the `ixora` CLI signed in to it and a model provider configured. Step 1 sets one up if you do not have one.
 
-The steps below assume Docker, an instance started from the release compose file, and the CLI's default instance. If you use Podman, another network name or another CLI instance, set the variables in [docs/setup.md](docs/setup.md#settings-in-env) before step 3.
+The steps below assume Docker, an instance started from the release compose file, and the CLI's default instance. If you use Podman, another network name or another CLI instance, set the variables in [docs/setup.md](docs/setup.md#settings-in-env) before step 4.
 
-1. Clone this repository and change into it:
+1. If you do not have Ixora yet, paste this prompt into a coding agent such as Claude Code, IBM Bob or Cursor. It installs the CLI, starts an instance in `~/ixora`, and tells you how to create the admin user and sign in.
+
+   ```text
+   Set up Ixora on this machine. Download
+   https://github.com/ixora-ai/ixora/releases/latest/download/setup.md
+   with curl, read the whole file, and follow it exactly.
+   ```
+
+   Then store a key for a model provider, because the agent needs a model to run:
+
+   ```bash
+   ixora models providers add anthropic
+   ```
+
+2. Clone this repository and change into it:
 
    ```bash
    git clone https://github.com/ixora-ai/ixora-clickhouse.git && cd ixora-clickhouse
    ```
 
-2. Create `.env` with two random passwords, one for the ClickHouse admin login and one for the agent's login:
+3. Create `.env` with two random passwords, one for the ClickHouse admin login and one for the agent's login:
 
    ```bash
    printf 'CH_ADMIN_PASSWORD=%s\nCH_ANALYST_PASSWORD=%s\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" > .env
    ```
 
-3. Run the setup script, which starts ClickHouse, loads the data, stores the connection and applies the agent on your default Ixora instance:
+4. Run the setup script, which starts ClickHouse, loads the data, stores the connection and applies the agent on your default Ixora instance:
 
    ```bash
    scripts/setup.sh
    ```
 
-4. Ask the agent a question:
+5. Ask the agent a question:
 
    ```bash
    ixora agents run clickhouse-analyst 'What share of visits in November ended in a purchase, and where is the biggest drop-off?'
