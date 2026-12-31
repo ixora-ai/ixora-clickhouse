@@ -109,4 +109,4 @@ scripts/teardown.sh
 
 - [docs/setup.md](docs/setup.md) explains how to get an Ixora instance, the settings in `.env`, what the setup script does, and how to remove the experiment.
 - [docs/how-it-works.md](docs/how-it-works.md) introduces ClickHouse and describes the generated data, the agent's read-only login and query limits, its tools, and the gaps found in Ixora and MCP Toolbox for ClickHouse.
-- [agents/clickhouse-analyst/](agents/clickhouse-analyst/) holds the agent's manifest and instructions.
+- [agents/clickhouse-analyst/](agents/clickhouse-analyst/) holds the agent's manifest, `agent.md`.
