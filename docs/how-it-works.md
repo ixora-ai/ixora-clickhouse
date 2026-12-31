@@ -48,7 +48,7 @@ ClickHouse SQL is mostly standard SQL with many functions of its own, such as `u
 | `sql/schema.sql` | The database `analytics` and its table `events`, with a comment on each column. |
 | `sql/load_events.sql` | One `INSERT … SELECT` that generates the events inside ClickHouse. |
 | `sql/logins.sql` | The settings profile `agent_limits` and the login `analyst_ro`. |
-| `agents/clickhouse-analyst/` | The agent's `ixora/v3` manifest and its instructions. |
+| `agents/clickhouse-analyst/` | The agent's `ixora/v3` manifest, `agent.md`, with its instructions as the body. |
 | `scripts/setup.sh`, `scripts/teardown.sh` | Set the experiment up on an instance, and remove it. |
 
 ## The data
